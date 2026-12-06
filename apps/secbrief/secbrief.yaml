@@ -1,5 +1,5 @@
 # EE Security Brief (secbrief): CVE ladders, alerts, daily brief.
-# Code + image: github.com/kcjones91/ee-secbrief -> ghcr.io/kcjones91/ee-secbrief
+# Code + image: github.com/engexcellence-co/ee-secbrief -> ghcr.io/engexcellence-co/ee-secbrief
 # Picked up by bootstrap/applicationset.yaml (apps/*), namespace = secbrief.
 #
 # Created out of band, never in git:
@@ -106,7 +106,10 @@ data:
       subject_prefix: "Security Brief"
   overrides.yaml: |
     # Analyst-set facts. Can only RAISE a rung. Always cite a source.
-    {}
+    CVE-2026-17472:
+      suppress: true
+      note: "IBM Concert RBAC flaw. Linux kernel is listed only as a platform, not the vulnerable component."
+      source: https://www.ibm.com/support/pages/node/7288830
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -134,7 +137,7 @@ spec:
           securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seLinuxOptions: { level: "s0:c100,c200" } }
           containers:
             - name: poll
-              image: ghcr.io/kcjones91/ee-secbrief:v0.7.9   # pin a tag in GitOps
+              image: ghcr.io/engexcellence-co/ee-secbrief:v0.7.9   # pin a tag in GitOps
               imagePullPolicy: IfNotPresent
               args: ["poll"]
               env:
@@ -195,7 +198,7 @@ spec:
             - name: ghcr-pull
           containers:
             - name: digest
-              image: ghcr.io/kcjones91/ee-secbrief:v0.7.9   # pin a tag in GitOps
+              image: ghcr.io/engexcellence-co/ee-secbrief:v0.7.9   # pin a tag in GitOps
               imagePullPolicy: IfNotPresent
               args: ["digest"]
               env:
