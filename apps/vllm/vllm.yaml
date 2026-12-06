@@ -34,16 +34,20 @@ spec:
       runtimeClassName: nvidia
       containers:
         - name: vllm
-          # Confirmed working on this node: v0.26.0 loaded AWQ via
-          # MarlinLinearKernel fine. Pin once this boot succeeds.
-          image: vllm/vllm-openai:latest
-          imagePullPolicy: Always
+          # Pinned to the release that booted cleanly on 2026-12-06 (v0.34.0),
+          # by tag and digest. With :latest and "always pull", any restart
+          # (a power cut, a node reboot) silently moved to whatever vLLM had
+          # shipped since. To upgrade: change the tag and digest together,
+          # read the release notes for changed flags first.
+          image: vllm/vllm-openai:v0.34.0@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1
+          imagePullPolicy: IfNotPresent
           args:
-            # Verified 12.38 GB of safetensors -> ~9.3 GiB headroom at 0.92.
-            # Do not swap this without re-running the HF size check;
-            # the vision tower and GDN layers stay fp16, so "4-bit"
-            # does not mean what the GGUF tables say it means.
-            - "--model"
+            # The model is the first, positional argument. `vllm serve` warns
+            # that --model will be removed in a future version.
+            #
+            # 12.38 GB of safetensors. Do not swap this without re-running the
+            # HF size check; the vision tower and GDN layers stay fp16, so
+            # "4-bit" does not mean what the GGUF tables say it means.
             - "QuantTrio/Qwen3.5-9B-AWQ"
             - "--served-model-name"
             - "Qwen3.5-9B"
@@ -55,8 +59,10 @@ spec:
             # KV cache size in the startup log.
             - "--max-model-len"
             - "32768"
-            - "--gpu-memory-utilization"
-            - "0.92"
+            # No --gpu-memory-utilization. Since v0.34 the KV cache is sized
+            # from memory measured after warmup, with the whole card as the
+            # budget. An explicit fraction now only shrinks the cache. Add one
+            # back only if something else starts sharing the 3090.
             - "--enable-prefix-caching"
             # Qwen3.5 first-party guidance: qwen3 reasoning, qwen3_coder tools.
             # NOT hermes -- that was Qwen2.5-only.
