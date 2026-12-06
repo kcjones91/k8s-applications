@@ -1,0 +1,23 @@
+# Ascender: Ctrl IQ's maintained fork of AWX (Apache-2.0).
+#
+# The operator comes straight from the upstream repo at a release tag, the
+# same way Ascender's own installer applies it. To upgrade, change the tag in
+# all three places below and in ascender.yaml, in one commit.
+#
+# 25.6.3 still uses the AWX kind (awx.ansible.com/v1beta1). The next line of
+# releases moves installs to an Ascender kind; read their migration notes
+# before bumping past 25.6.x.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: ascender
+
+resources:
+  - github.com/ctrliq/ascender-operator/config/default?ref=25.6.3
+  - ascender.yaml
+
+# name must be the image as the operator's own config names it, or kustomize
+# skips this silently and the operator runs :latest.
+images:
+  - name: ghcr.io/ctrliq/ascender-operator
+    newTag: 25.6.3

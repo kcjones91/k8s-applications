@@ -1,0 +1,26 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ascender
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: git@github.com:kcjones91/k8s-applications.git
+    targetRevision: HEAD
+    path: infrastructure/ascender
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ascender
+  syncPolicy:
+    automated:
+      # Off deliberately, as with KubeVirt. The operator owns the web, task
+      # and postgres workloads and rewrites them itself; selfHeal would
+      # fight it, and prune near a database PVC is not worth the risk.
+      prune: false
+      selfHeal: false
+    syncOptions:
+      - CreateNamespace=true
+      # The AWX CRD is larger than the last-applied-configuration
+      # annotation allows on client-side apply.
+      - ServerSideApply=true
