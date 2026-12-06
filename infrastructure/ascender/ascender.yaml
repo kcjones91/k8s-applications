@@ -1,0 +1,105 @@
+apiVersion: awx.ansible.com/v1beta1
+kind: AWX
+metadata:
+  name: ascender-app
+  namespace: ascender
+  annotations:
+    # The AWX CRD arrives in the same sync, so on a first sync this
+    # resource's type does not exist yet. Same pattern as the KubeVirt CR.
+    argocd.argoproj.io/sync-wave: "5"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  image: ghcr.io/ctrliq/ascender
+  image_version: 25.6.3
+  image_pull_policy: IfNotPresent
+  init_container_image: ghcr.io/ctrliq/ascender-ee
+  init_container_image_version: 25.6.3
+  control_plane_ee_image: ghcr.io/ctrliq/ascender-ee:25.6.3
+  # Same database and cache images Ascender's installer pins for 25.6.3.
+  postgres_image: quay.io/sclorg/postgresql-15-c9s
+  postgres_image_version: latest
+  redis_image: ghcr.io/valkey-io/valkey
+  redis_image_version: 9-alpine
+  redis_capabilities:
+    - CHOWN
+    - SETUID
+    - SETGID
+
+  replicas: 1
+  admin_user: admin
+  # No admin_password_secret: the operator generates one into the secret
+  # ascender-app-admin-password, so no password lives in git.
+  # Keep the secrets (database password, secret key) if the CR is ever
+  # deleted. Without them a kept database cannot be read again.
+  garbage_collect_secrets: false
+
+  # Reached through the lab Gateway (HTTPRoute below), which terminates TLS.
+  service_type: ClusterIP
+  ingress_type: none
+  extra_settings:
+    - setting: CSRF_TRUSTED_ORIGINS
+      value:
+        - https://ascender.lab.swipe.lat
+
+  # The web pod has to sit on worker-1: the Gateway cannot forward to a pod
+  # on another node. Task pod and database go to worker-2 beside mailprobe-01,
+  # away from worker-3's GPU and AAP memory commitments.
+  web_node_selector: |
+    kubernetes.io/hostname: swipe-worker-1
+  task_node_selector: |
+    kubernetes.io/hostname: swipe-worker-2
+  postgres_selector: |
+    kubernetes.io/hostname: swipe-worker-2
+
+  postgres_storage_class: local-path
+  postgres_storage_requirements:
+    requests:
+      storage: 8Gi
+  # local-path hands out a root-owned directory; this fixes ownership
+  # for the postgres user before the database starts.
+  postgres_data_volume_init: true
+
+  # Requests only. A memory limit on the task container is what Ascender
+  # reads to work out how many jobs it may run, and a small one leaves
+  # it with no capacity.
+  web_resource_requirements:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+  task_resource_requirements:
+    requests:
+      cpu: 100m
+      memory: 768Mi
+  ee_resource_requirements:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+  redis_resource_requirements:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+  rsyslog_resource_requirements:
+    requests:
+      cpu: 25m
+      memory: 64Mi
+  postgres_resource_requirements:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: ascender
+  namespace: ascender
+spec:
+  parentRefs:
+    - name: lab
+      namespace: gateway
+  hostnames:
+    - ascender.lab.swipe.lat
+  rules:
+    - backendRefs:
+        # Created by the operator as <CR name>-service.
+        - name: ascender-app-service
+          port: 80

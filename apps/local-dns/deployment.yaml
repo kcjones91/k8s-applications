@@ -17,6 +17,7 @@ data:
         192.168.1.240 chat.lab.swipe.lat
         192.168.1.240 hubble.lab.swipe.lat
         192.168.1.240 vault.lab.swipe.lat
+        192.168.1.240 ascender.lab.swipe.lat
         fallthrough
       }
       reload
