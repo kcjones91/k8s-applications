@@ -137,7 +137,7 @@ spec:
           securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seLinuxOptions: { level: "s0:c100,c200" } }
           containers:
             - name: poll
-              image: ghcr.io/engexcellence-co/ee-secbrief:v0.7.9   # pin a tag in GitOps
+              image: ghcr.io/engexcellence-co/ee-secbrief:v0.7.10   # pin a tag in GitOps
               imagePullPolicy: IfNotPresent
               args: ["poll"]
               env:
@@ -198,7 +198,7 @@ spec:
             - name: ghcr-pull
           containers:
             - name: digest
-              image: ghcr.io/engexcellence-co/ee-secbrief:v0.7.9   # pin a tag in GitOps
+              image: ghcr.io/engexcellence-co/ee-secbrief:v0.7.10   # pin a tag in GitOps
               imagePullPolicy: IfNotPresent
               args: ["digest"]
               env:
