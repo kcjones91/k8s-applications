@@ -1,0 +1,103 @@
+# mailprobe-01: probe host for the ee.leads email validation collection.
+#
+# AAP (or ansible-playbook) targets this VM and the email_validate module
+# runs here: DNS lookups plus SMTP RCPT probes on outbound port 25. It
+# never sends mail and accepts nothing inbound except SSH.
+#
+# Egress note: masquerade pod networking leaves through the node, and the
+# cluster pod network is IPv4. Port 25 was only confirmed over IPv6 from
+# the node itself, so confirm IPv4 from inside the guest after first boot:
+#   nc -4 -vz -w 5 gmail-smtp-in.l.google.com 25
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: mailprobe-01
+  namespace: vms
+spec:
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: mailprobe-01-root
+      spec:
+        source:
+          pvc:
+            name: rhel9-golden
+            namespace: vms
+        storage:
+          accessModes: [ReadWriteOnce]
+          storageClassName: local-path
+          resources:
+            requests:
+              # Golden image is 15Gi. The probe keeps only result CSVs.
+              storage: 20Gi
+  template:
+    metadata:
+      labels:
+        vm.kubevirt.io/name: mailprobe-01
+    spec:
+      nodeSelector:
+        # Same node as the other small RHEL guests and their golden PVC.
+        kubernetes.io/hostname: swipe-worker-2
+      domain:
+        cpu:
+          cores: 1
+        memory:
+          guest: 2Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinit
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+          rng: {}
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: mailprobe-01-root
+        - name: cloudinit
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              hostname: mailprobe-01
+              users:
+                - name: cloud-user
+                  groups: [wheel]
+                  lock_passwd: false
+                  passwd: $6$BfvlW/aQVsfAhGTE$ki3zS43a2XuGKA/1fWZJqxXdZTSfnCUy5yn1NV23rHTziMZl8vSmQpCJoQjCzAznFnYjg8Uey0SwTXUGIxa8k0
+                  shell: /bin/bash
+                  # NOPASSWD deliberately: AAP's become runs unattended
+                  sudo: ALL=(ALL) NOPASSWD:ALL
+                  ssh_authorized_keys:
+                    - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB8eSUDCuB0gyK+vPE4tdGmK9wgcZs9Tc27/2On/NmlV kylejones199108@gmail.com
+              # Keys only over the network. The password above is for the
+              # serial console (virtctl console mailprobe-01 -n vms).
+              ssh_pwauth: false
+              packages:
+                - qemu-guest-agent
+              runcmd:
+                - systemctl enable --now qemu-guest-agent
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailprobe-01
+  namespace: vms
+  annotations:
+    lbipam.cilium.io/ips: "192.168.1.246"
+spec:
+  # SSH only. .240 gateway, .242/.243 rhel-servers, .244 gitea, .245 aap-01.
+  type: LoadBalancer
+  selector:
+    vm.kubevirt.io/name: mailprobe-01
+  ports:
+    - name: ssh
+      port: 22
+      targetPort: 22
