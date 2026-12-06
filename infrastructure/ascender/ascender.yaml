@@ -92,6 +92,12 @@ kind: HTTPRoute
 metadata:
   name: ascender
   namespace: ascender
+  annotations:
+    # After the AWX resource, never before it. The route reports Degraded
+    # until the operator has created ascender-app-service, and Argo will
+    # not move past a wave that holds a Degraded resource. In wave 0 that
+    # stopped the sync before the AWX resource in wave 5 was ever applied.
+    argocd.argoproj.io/sync-wave: "10"
 spec:
   parentRefs:
     - name: lab
