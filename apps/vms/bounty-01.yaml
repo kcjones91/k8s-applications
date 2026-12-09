@@ -1,0 +1,107 @@
+# bounty-01: host for scheduled ee-bounty takeover passes.
+#
+# Ascender (or ansible-playbook) targets this VM and runs `bounty takeover` on
+# it: passive subdomain enumeration (subfinder) plus DNS lookups (dig). It
+# sends no HTTP traffic to a bounty target and accepts nothing inbound except
+# SSH. The state file lives here, in /var/lib/ee-bounty, so new leads and new
+# assets are tracked from one pass to the next.
+#
+# Rocky 9, not the RHEL golden image: ee-bounty needs Python 3.11 and dig from
+# the distro repos, and the RHEL guests have no active subscription. The disk
+# is imported once from Rocky's cloud image; first boot takes a few minutes
+# while it downloads.
+#
+# Prepared by deploy/ansible/setup_host.yml in engexcellence-co/ee-bounty.
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: bounty-01
+  namespace: vms
+spec:
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: bounty-01-root
+      spec:
+        source:
+          http:
+            url: "https://dl.rockylinux.org/pub/rocky/9/images/x86_64/Rocky-9-GenericCloud-Base.latest.x86_64.qcow2"
+        storage:
+          accessModes: [ReadWriteOnce]
+          storageClassName: local-path
+          resources:
+            requests:
+              # Room for the image, the tools and the SQLite state, which stay small.
+              storage: 20Gi
+  template:
+    metadata:
+      labels:
+        vm.kubevirt.io/name: bounty-01
+    spec:
+      nodeSelector:
+        # With the other small guests. Check free memory on the node first.
+        kubernetes.io/hostname: swipe-worker-2
+      domain:
+        cpu:
+          cores: 1
+        memory:
+          guest: 2Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinit
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+          rng: {}
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: bounty-01-root
+        - name: cloudinit
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              hostname: bounty-01
+              users:
+                - name: cloud-user
+                  groups: [wheel]
+                  # Keys only, and no console password: this repo is public,
+                  # so no password hash is kept here. To get a serial console
+                  # login, set one from an SSH session (sudo passwd cloud-user).
+                  lock_passwd: true
+                  shell: /bin/bash
+                  # NOPASSWD deliberately: Ascender's become runs unattended
+                  sudo: ALL=(ALL) NOPASSWD:ALL
+                  ssh_authorized_keys:
+                    - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB8eSUDCuB0gyK+vPE4tdGmK9wgcZs9Tc27/2On/NmlV kylejones199108@gmail.com
+              ssh_pwauth: false
+              packages:
+                - qemu-guest-agent
+              runcmd:
+                - systemctl enable --now qemu-guest-agent
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bounty-01
+  namespace: vms
+  annotations:
+    lbipam.cilium.io/ips: "192.168.1.247"
+spec:
+  # SSH only. .240 gateway, .242/.243 rhel-servers, .244 gitea, .245 aap-01,
+  # .246 mailprobe-01.
+  type: LoadBalancer
+  selector:
+    vm.kubevirt.io/name: bounty-01
+  ports:
+    - name: ssh
+      port: 22
+      targetPort: 22
