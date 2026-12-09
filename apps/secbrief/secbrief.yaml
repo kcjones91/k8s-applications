@@ -172,6 +172,59 @@ spec:
             - { name: data, persistentVolumeClaim: { claimName: secbrief-data } }
             - { name: tmp, emptyDir: {} }
 ---
+# Re-render the public page right after every Argo sync (new image pin, config change), from the
+# data already in /data, with no feed fetching. Without it, new code only shows at the next poll.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: secbrief-render
+  namespace: secbrief
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels: { app: secbrief-render }
+    spec:
+      restartPolicy: Never
+      imagePullSecrets:
+        - name: ghcr-pull
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, fsGroup: 10001, seLinuxOptions: { level: "s0:c100,c200" } }
+      containers:
+        - name: render
+          image: ghcr.io/engexcellence-co/ee-secbrief:v0.7.14   # pin a tag in GitOps
+          imagePullPolicy: IfNotPresent
+          args: ["public"]
+          env:
+            - { name: VLLM_BASE_URL, value: "http://vllm.vllm.svc.cluster.local/v1" }
+            - { name: VLLM_MODEL, value: "Qwen3.5-9B" }
+            - { name: SECBRIEF_PUBLIC_OUT, value: "/data/public" }
+            - { name: SECBRIEF_INTEREST_FILE, value: "/data/interest.json" }
+          envFrom:
+            - secretRef: { name: secbrief-secrets }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 384Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: config, mountPath: /etc/secbrief/config, readOnly: true }
+            - { name: clients, mountPath: /etc/secbrief/clients, readOnly: true }
+            - { name: inventory, mountPath: /etc/secbrief/inventory, readOnly: true }
+            - { name: data, mountPath: /data }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: config, configMap: { name: secbrief-config } }
+        - { name: clients, secret: { secretName: secbrief-clients } }
+        - { name: inventory, secret: { secretName: secbrief-inventory, optional: true } }
+        - { name: data, persistentVolumeClaim: { claimName: secbrief-data } }
+        - { name: tmp, emptyDir: {} }
+---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
