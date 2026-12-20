@@ -17,7 +17,7 @@ data:
     layout:
       Platform:
         style: row
-        columns: 3
+        columns: 4
       Infrastructure:
         style: row
         columns: 3
@@ -37,6 +37,10 @@ data:
         - Ansible Automation Platform:
             href: https://aap.lab.swipe.lat
             description: AAP 2.7, aap-01 VM on worker-3
+            icon: ansible
+        - Ascender:
+            href: https://ascender.lab.swipe.lat
+            description: AWX fork running EE automation (leads, bounty, VM builds)
             icon: ansible
     - Infrastructure:
         - Immich:
